@@ -1,0 +1,19 @@
+[Unit]
+Description=Daily Tracker API (Gunicorn)
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/daily-activity-logger-backend
+EnvironmentFile=/etc/daily-tracker/daily-tracker.env
+ExecStart=/opt/daily-activity-logger-backend/.venv/bin/gunicorn daily_tracker.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 120 --access-logfile - --error-logfile -
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGTERM
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

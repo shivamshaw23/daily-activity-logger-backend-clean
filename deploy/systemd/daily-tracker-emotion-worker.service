@@ -1,0 +1,19 @@
+[Unit]
+Description=Daily Tracker Emotion Worker
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/daily-activity-logger-backend
+EnvironmentFile=/etc/daily-tracker/daily-tracker.env
+ExecStart=/opt/daily-activity-logger-backend/.venv/bin/python manage.py process_emotion_jobs
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGTERM
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

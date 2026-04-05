@@ -1,0 +1,66 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Django
+*.log
+*.err.log
+*.out.log
+*.trace.log
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+*.sqlite3
+*.sqlite3-journal
+*.sql
+media
+
+# Virtual Environment
+venv/
+ENV/
+.venv/
+.venv-uwu/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+daily_tracker_backup_20250609_221817.sql
+daily_tracker_backup_20250627_043101.sql
+
+# Local experiments and caches
+uwu/
+git_*.txt
+bg_test_*.txt
+psi_test*.txt
+ram_*.txt
+master_log.txt
+test_crud_output.txt
+test_output.txt
+test_results.txt
+test_db.sqlite3
+cmd_test.*
+direct_server_test.*
