@@ -7,6 +7,7 @@ from django.conf import settings
 from .models import EmergencyContact, EmergencyMessage
 from .serializers import (
     UserSerializer, LoginSerializer,
+    UserGenderSerializer, UserProfileSerializer,
     EmergencyContactSerializer, EmergencyContactCreateSerializer,
     EmergencyContactUpdateSerializer,
     EmergencyMessageSerializer, EmergencyMessageCreateSerializer,
@@ -43,6 +44,10 @@ class LoginView(APIView):
                 "data": {
                     "access": str(refresh.access_token),
                     "username": user.username,
+                    "gender": user.gender,
+                    "custom_gender": user.custom_gender,
+                    "age": user.age,
+                    "menstrual_preference": user.menstrual_preference,
                     "is_admin": user.is_staff or user.is_superuser,
                     "is_active": user.is_active,
                 }
@@ -116,6 +121,68 @@ class LogoutView(APIView):
                 "status": False,
                 "message": "Invalid token or already blacklisted"
             }, status=status.HTTP_400_BAD_REQUEST)
+
+
+class GenderView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        serializer = UserGenderSerializer(request.user)
+        return Response({
+            "status": True,
+            "data": serializer.data
+        }, status=status.HTTP_200_OK)
+
+    def put(self, request):
+        serializer = UserGenderSerializer(
+            request.user, data=request.data, partial=True
+        )
+        if serializer.is_valid():
+            serializer.save()
+            return Response({
+                "status": True,
+                "data": serializer.data
+            }, status=status.HTTP_200_OK)
+        return Response({
+            "status": False,
+            "message": serializer.errors
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    def delete(self, request):
+        request.user.custom_gender = None
+        request.user.save()
+        serializer = UserGenderSerializer(request.user)
+        return Response({
+            "status": True,
+            "message": "Custom gender deleted successfully.",
+            "data": serializer.data
+        }, status=status.HTTP_200_OK)
+
+
+class ProfileView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        serializer = UserProfileSerializer(request.user)
+        return Response({
+            "status": True,
+            "data": serializer.data
+        }, status=status.HTTP_200_OK)
+
+    def put(self, request):
+        serializer = UserProfileSerializer(
+            request.user, data=request.data, partial=True
+        )
+        if serializer.is_valid():
+            serializer.save()
+            return Response({
+                "status": True,
+                "data": serializer.data
+            }, status=status.HTTP_200_OK)
+        return Response({
+            "status": False,
+            "message": serializer.errors
+        }, status=status.HTTP_400_BAD_REQUEST)
 
 
 class EmergencyContactView(APIView):

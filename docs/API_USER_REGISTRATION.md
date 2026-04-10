@@ -8,7 +8,7 @@ POST /account/register/
 
 ## Description
 
-Registers a new user account with optional gender field.
+Registers a new user account with optional age, menstrual preference, gender, and custom gender fields.
 
 ## Authentication
 
@@ -30,10 +30,13 @@ Registers a new user account with optional gender field.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `username` | string | ✅ Yes | Unique username |
-| `password` | string | ✅ Yes | User password |
-| `email` | string | ❌ No | Email address |
-| `gender` | string | ❌ No | Gender code (see options below) |
+| `username` | string | Yes | Unique username |
+| `password` | string | Yes | User password |
+| `email` | string | No | Email address |
+| `age` | integer | No | User age |
+| `menstrual_preference` | boolean | No | Whether menstrual tracking/preference is enabled |
+| `gender` | string | No | Gender code (see options below) |
+| `custom_gender` | string | No | Free-text gender label, allowed only when `gender = "O"` |
 
 ### Gender Options
 
@@ -65,13 +68,37 @@ Registers a new user account with optional gender field.
 }
 ```
 
-### With All Fields
+### With Age And Menstrual Preference
+```json
+{
+    "username": "johndoe",
+    "password": "SecurePass123",
+    "email": "john@example.com",
+    "age": 29,
+    "menstrual_preference": true
+}
+```
+
+### With Gender Only
 ```json
 {
     "username": "johndoe",
     "password": "SecurePass123",
     "email": "john@example.com",
     "gender": "M"
+}
+```
+
+### With All Fields
+```json
+{
+    "username": "johndoe",
+    "password": "SecurePass123",
+    "email": "john@example.com",
+    "age": 29,
+    "menstrual_preference": false,
+    "gender": "O",
+    "custom_gender": "Non-binary"
 }
 ```
 
@@ -87,7 +114,10 @@ Registers a new user account with optional gender field.
         "id": 1,
         "username": "johndoe",
         "email": "john@example.com",
-        "gender": "M"
+        "age": 29,
+        "menstrual_preference": false,
+        "gender": "O",
+        "custom_gender": "Non-binary"
     }
 }
 ```
@@ -123,6 +153,26 @@ Registers a new user account with optional gender field.
 }
 ```
 
+### Error - Invalid Age (400 Bad Request)
+```json
+{
+    "status": false,
+    "message": {
+        "age": ["Ensure this value is greater than or equal to 0."]
+    }
+}
+```
+
+### Error - Custom Gender Without "Other" (400 Bad Request)
+```json
+{
+    "status": false,
+    "message": {
+        "custom_gender": ["Custom gender can only be set when gender is \"O\" (Other)."]
+    }
+}
+```
+
 ---
 
 ## cURL Example
@@ -134,7 +184,10 @@ curl -X POST http://localhost:8000/account/register/ \
     "username": "testuser",
     "password": "Test@12345",
     "email": "test@example.com",
-    "gender": "F"
+    "age": 26,
+    "menstrual_preference": true,
+    "gender": "O",
+    "custom_gender": "Genderfluid"
   }'
 ```
 
@@ -142,6 +195,12 @@ curl -X POST http://localhost:8000/account/register/ \
 
 ## Notes
 
-- Gender field is **optional** and can be omitted
-- Password is **write-only** and never returned in responses
+- Age is optional and can be omitted
+- Menstrual preference is optional and can be omitted
+- Gender field is optional and can be omitted
+- If `gender` is sent as an empty string, the backend normalizes it to `null`
+- `custom_gender` is optional and only valid when `gender` is `O`
+- After signup, `gender` and `custom_gender` can be updated via `PUT /account/gender/`
+- After signup, `age` and `menstrual_preference` can be updated via `PUT /account/profile/`
+- Password is write-only and never returned in responses
 - Email uniqueness is validated (duplicate emails rejected)

@@ -3,8 +3,26 @@ from django.contrib.auth import authenticate
 from .models import User, GenderChoices, EmergencyContact, EmergencyMessage
 
 
-class UserSerializer(serializers.ModelSerializer):
+class GenderValidationMixin:
+    custom_gender_error = 'Custom gender can only be set when gender is "O" (Other).'
+
+    def _normalize_custom_gender(self, attrs):
+        if 'custom_gender' not in attrs:
+            return serializers.empty
+
+        custom_gender = attrs.get('custom_gender')
+        if custom_gender is None:
+            return None
+
+        normalized = custom_gender.strip()
+        attrs['custom_gender'] = normalized or None
+        return attrs['custom_gender']
+
+
+class UserSerializer(GenderValidationMixin, serializers.ModelSerializer):
     email = serializers.EmailField(required=False, allow_blank=True)
+    age = serializers.IntegerField(required=False, allow_null=True, min_value=0)
+    menstrual_preference = serializers.BooleanField(required=False, allow_null=True)
 
     # Gender is optional during signup
     gender = serializers.ChoiceField(
@@ -13,10 +31,25 @@ class UserSerializer(serializers.ModelSerializer):
         allow_blank=True,
         choices=GenderChoices.choices
     )
+    custom_gender = serializers.CharField(
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        max_length=100,
+    )
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'password', 'gender']
+        fields = [
+            'id',
+            'username',
+            'email',
+            'password',
+            'age',
+            'menstrual_preference',
+            'gender',
+            'custom_gender',
+        ]
         extra_kwargs = {'password': {'write_only': True}}
 
     def validate_email(self, value):
@@ -24,12 +57,31 @@ class UserSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("This email is already in use.")
         return value
 
+    def validate(self, attrs):
+        custom_gender = self._normalize_custom_gender(attrs)
+        if 'gender' in attrs and attrs.get('gender') == '':
+            attrs['gender'] = None
+
+        gender = attrs.get('gender')
+
+        if gender != GenderChoices.OTHER and (
+            custom_gender is not serializers.empty and custom_gender
+        ):
+            raise serializers.ValidationError({
+                'custom_gender': self.custom_gender_error
+            })
+
+        return attrs
+
     def create(self, validated_data):
         user = User.objects.create_user(
             username=validated_data['username'],
             email=validated_data.get('email'),
             password=validated_data['password'],
+            age=validated_data.get('age'),
+            menstrual_preference=validated_data.get('menstrual_preference'),
             gender=validated_data.get('gender'),
+            custom_gender=validated_data.get('custom_gender'),
         )
         return user
 
@@ -43,6 +95,70 @@ class LoginSerializer(serializers.Serializer):
         if user and user.is_active:
             return user
         raise serializers.ValidationError("Invalid credentials")
+
+
+class UserGenderSerializer(GenderValidationMixin, serializers.ModelSerializer):
+    gender = serializers.ChoiceField(
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        choices=GenderChoices.choices
+    )
+    custom_gender = serializers.CharField(
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        max_length=100,
+    )
+
+    class Meta:
+        model = User
+        fields = ['gender', 'custom_gender']
+
+    def validate(self, attrs):
+        custom_gender = self._normalize_custom_gender(attrs)
+        if 'gender' in attrs and attrs.get('gender') == '':
+            attrs['gender'] = None
+
+        gender = attrs.get('gender', self.instance.gender if self.instance else None)
+
+        if gender != GenderChoices.OTHER and (
+            custom_gender is not serializers.empty and custom_gender
+        ):
+            raise serializers.ValidationError({
+                'custom_gender': self.custom_gender_error
+            })
+
+        return attrs
+
+    def update(self, instance, validated_data):
+        if 'gender' in validated_data:
+            instance.gender = validated_data.get('gender') or None
+
+        if 'custom_gender' in validated_data:
+            instance.custom_gender = validated_data.get('custom_gender')
+
+        instance.save()
+        return instance
+
+
+class UserProfileSerializer(serializers.ModelSerializer):
+    age = serializers.IntegerField(required=False, allow_null=True, min_value=0)
+    menstrual_preference = serializers.BooleanField(required=False, allow_null=True)
+
+    class Meta:
+        model = User
+        fields = ['age', 'menstrual_preference']
+
+    def update(self, instance, validated_data):
+        if 'age' in validated_data:
+            instance.age = validated_data.get('age')
+
+        if 'menstrual_preference' in validated_data:
+            instance.menstrual_preference = validated_data.get('menstrual_preference')
+
+        instance.save()
+        return instance
 
 
 class EmergencyContactSerializer(serializers.ModelSerializer):

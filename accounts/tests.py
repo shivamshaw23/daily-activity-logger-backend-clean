@@ -5,6 +5,319 @@ from rest_framework import status
 from accounts.models import User, EmergencyContact, EmergencyMessage
 
 
+class RegistrationTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.register_url = reverse("register")
+
+    def test_register_with_custom_gender_when_other(self):
+        response = self.client.post(
+            self.register_url,
+            {
+                "username": "customgenderuser",
+                "password": "SecurePass123",
+                "gender": "O",
+                "custom_gender": "Non-binary",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["data"]["gender"], "O")
+        self.assertEqual(response.data["data"]["custom_gender"], "Non-binary")
+        self.assertEqual(
+            User.objects.get(username="customgenderuser").custom_gender,
+            "Non-binary",
+        )
+
+    def test_register_rejects_custom_gender_for_non_other(self):
+        response = self.client.post(
+            self.register_url,
+            {
+                "username": "invalidcustomgender",
+                "password": "SecurePass123",
+                "gender": "M",
+                "custom_gender": "Non-binary",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("custom_gender", response.data["message"])
+
+    def test_register_with_optional_age_and_menstrual_preference(self):
+        response = self.client.post(
+            self.register_url,
+            {
+                "username": "profileuser",
+                "password": "SecurePass123",
+                "age": 29,
+                "menstrual_preference": True,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["data"]["age"], 29)
+        self.assertTrue(response.data["data"]["menstrual_preference"])
+
+        user = User.objects.get(username="profileuser")
+        self.assertEqual(user.age, 29)
+        self.assertTrue(user.menstrual_preference)
+
+    def test_register_without_optional_age_and_menstrual_preference(self):
+        response = self.client.post(
+            self.register_url,
+            {
+                "username": "minimalprofileuser",
+                "password": "SecurePass123",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertIsNone(response.data["data"]["age"])
+        self.assertIsNone(response.data["data"]["menstrual_preference"])
+
+    def test_register_rejects_negative_age(self):
+        response = self.client.post(
+            self.register_url,
+            {
+                "username": "negativeageuser",
+                "password": "SecurePass123",
+                "age": -1,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("age", response.data["message"])
+
+    def test_register_blank_gender_is_normalized_to_null(self):
+        response = self.client.post(
+            self.register_url,
+            {
+                "username": "blankgenderuser",
+                "password": "SecurePass123",
+                "gender": "",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertIsNone(response.data["data"]["gender"])
+        self.assertIsNone(User.objects.get(username="blankgenderuser").gender)
+
+
+class LoginTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.login_url = reverse("login")
+
+    def test_login_returns_gender_age_and_menstrual_preference(self):
+        User.objects.create_user(
+            username="loginprofileuser",
+            password="SecurePass123",
+            gender="F",
+            age=27,
+            menstrual_preference=True,
+        )
+
+        response = self.client.post(
+            self.login_url,
+            {
+                "username": "loginprofileuser",
+                "password": "SecurePass123",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("access", response.data["data"])
+        self.assertEqual(response.data["data"]["gender"], "F")
+        self.assertIsNone(response.data["data"]["custom_gender"])
+        self.assertEqual(response.data["data"]["age"], 27)
+        self.assertTrue(response.data["data"]["menstrual_preference"])
+
+    def test_login_returns_custom_gender_when_gender_is_other(self):
+        User.objects.create_user(
+            username="logincustomgenderuser",
+            password="SecurePass123",
+            gender="O",
+            custom_gender="Non-binary",
+        )
+
+        response = self.client.post(
+            self.login_url,
+            {
+                "username": "logincustomgenderuser",
+                "password": "SecurePass123",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["data"]["gender"], "O")
+        self.assertEqual(response.data["data"]["custom_gender"], "Non-binary")
+
+
+class ProfileViewTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="profileedituser",
+            password="TestPass123!",
+        )
+        self.client.force_authenticate(user=self.user)
+        self.url = reverse("profile-detail")
+
+    def test_get_profile_details(self):
+        self.user.age = 31
+        self.user.menstrual_preference = True
+        self.user.save()
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["data"]["age"], 31)
+        self.assertTrue(response.data["data"]["menstrual_preference"])
+
+    def test_put_can_update_age_and_menstrual_preference(self):
+        response = self.client.put(
+            self.url,
+            {"age": 29, "menstrual_preference": False},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.age, 29)
+        self.assertFalse(self.user.menstrual_preference)
+
+    def test_put_can_clear_age_and_menstrual_preference(self):
+        self.user.age = 40
+        self.user.menstrual_preference = True
+        self.user.save()
+
+        response = self.client.put(
+            self.url,
+            {"age": None, "menstrual_preference": None},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.age)
+        self.assertIsNone(self.user.menstrual_preference)
+
+    def test_put_rejects_negative_age(self):
+        response = self.client.put(
+            self.url,
+            {"age": -5},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("age", response.data["message"])
+
+    def test_profile_view_requires_auth(self):
+        self.client.force_authenticate(user=None)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class GenderViewTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="genderuser",
+            password="TestPass123!",
+        )
+        self.client.force_authenticate(user=self.user)
+        self.url = reverse("gender-detail")
+
+    def test_get_gender_details(self):
+        self.user.gender = "O"
+        self.user.custom_gender = "Non-binary"
+        self.user.save()
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["data"]["gender"], "O")
+        self.assertEqual(response.data["data"]["custom_gender"], "Non-binary")
+
+    def test_put_can_set_other_and_custom_gender(self):
+        response = self.client.put(
+            self.url,
+            {"gender": "O", "custom_gender": "Genderqueer"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.gender, "O")
+        self.assertEqual(self.user.custom_gender, "Genderqueer")
+
+    def test_put_can_edit_custom_gender(self):
+        self.user.gender = "O"
+        self.user.custom_gender = "Non-binary"
+        self.user.save()
+
+        response = self.client.put(
+            self.url,
+            {"custom_gender": "Agender"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.custom_gender, "Agender")
+
+    def test_put_rejects_custom_gender_for_non_other(self):
+        response = self.client.put(
+            self.url,
+            {"gender": "F", "custom_gender": "Genderfluid"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("custom_gender", response.data["message"])
+
+    def test_put_switching_away_from_other_clears_custom_gender(self):
+        self.user.gender = "O"
+        self.user.custom_gender = "Non-binary"
+        self.user.save()
+
+        response = self.client.put(
+            self.url,
+            {"gender": "P"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.gender, "P")
+        self.assertIsNone(self.user.custom_gender)
+
+    def test_delete_clears_custom_gender_only(self):
+        self.user.gender = "O"
+        self.user.custom_gender = "Non-binary"
+        self.user.save()
+
+        response = self.client.delete(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.gender, "O")
+        self.assertIsNone(self.user.custom_gender)
+
+    def test_gender_view_requires_auth(self):
+        self.client.force_authenticate(user=None)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
 class EmergencyContactTestCase(TestCase):
     """Base test class with common setup for emergency contact tests."""
 

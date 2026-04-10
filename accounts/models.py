@@ -13,6 +13,8 @@ class GenderChoices(models.TextChoices):
 
 class User(AbstractUser):
     email = models.EmailField(unique=False, blank=True, null=True)
+    age = models.PositiveIntegerField(blank=True, null=True)
+    menstrual_preference = models.BooleanField(blank=True, null=True)
 
     # Gender is optional
     gender = models.CharField(
@@ -20,6 +22,19 @@ class User(AbstractUser):
         choices=GenderChoices.choices,
         blank=True, null=True
     )
+    custom_gender = models.CharField(max_length=100, blank=True, null=True)
+
+    def save(self, *args, **kwargs):
+        if self.gender == "":
+            self.gender = None
+
+        if self.custom_gender is not None:
+            self.custom_gender = self.custom_gender.strip() or None
+
+        if self.gender != GenderChoices.OTHER:
+            self.custom_gender = None
+
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.username
