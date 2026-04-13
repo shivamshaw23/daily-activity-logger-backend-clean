@@ -50,7 +50,8 @@ Save a new response for a question in a daily record.
         },
         "answer": "varies",
         "tags": ["array", "of", "tags"],
-        "timestamp": "datetime"
+        "timestamp": "datetime",
+        "response_date": "iso-date-string"
     }
 }
 ```
@@ -79,7 +80,8 @@ Get all responses for a specific daily record.
             "section_name": "string",
             "answer": "varies",
             "tags": ["array", "of", "tags"],
-            "timestamp": "datetime"
+            "timestamp": "datetime",
+            "response_date": "iso-date-string"
         }
     ]
 }
@@ -110,7 +112,8 @@ Get all responses for a specific question within a daily record.
             "section_name": "string",
             "answer": "varies",
             "tags": ["array", "of", "tags"],
-            "timestamp": "datetime"
+            "timestamp": "datetime",
+            "response_date": "iso-date-string"
         }
     ]
 }
@@ -140,7 +143,8 @@ Get all responses for a specific section within a daily record.
             "section_name": "string",
             "answer": "varies",
             "tags": ["array", "of", "tags"],
-            "timestamp": "datetime"
+            "timestamp": "datetime",
+            "response_date": "iso-date-string"
         }
     ]
 }
@@ -174,6 +178,8 @@ class UserResponse:
     tags: JSONField    # Stores additional tags/metadata
     timestamp: DateTimeField
 ```
+
+`response_date` in API responses is derived from the linked `DailyRecord.date`, so it shows the date the response belongs to, not the date the entry was created.
 
 ## Response Validation
 
